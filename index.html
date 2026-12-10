@@ -221,6 +221,10 @@
       <div class="set"><span>存款日</span><span>每月 15 號</span></div>
     </div>
     <div class="panel list">
+      <div class="cap">常用項目（記一筆時點一下就填好，點這裡的可以刪掉）</div>
+      <div class="chips" id="s-common" style="padding:6px 0 12px"></div>
+    </div>
+    <div class="panel list">
       <div class="cap">固定支出（只顯示、不扣預算）</div>
       <div id="s-fixed"></div>
       <div class="set tap" id="s-fixed-add"><span style="color:var(--sub)">＋ 新增固定支出</span><span></span></div>
@@ -255,7 +259,8 @@
     <div class="grab"></div>
     <div class="ttl"><b id="sh-title" style="font-weight:600">記一筆</b><span id="sh-cancel">取消</span></div>
     <div class="field focus"><small>金額</small><span class="amt num"><span id="sh-amt">$0</span><i class="caret"></i></span></div>
-    <div class="field"><input id="sh-item" placeholder="項目，例如：午餐" autocomplete="off" enterkeyhint="done"></div>
+    <div class="field" style="margin-bottom:8px"><input id="sh-item" placeholder="項目，例如：午餐" autocomplete="off" enterkeyhint="done"></div>
+    <div class="chips scroll-chips" id="sh-common" style="margin:0 0 10px"></div>
     <div class="field"><input id="sh-note" placeholder="備註（可不填）" autocomplete="off" enterkeyhint="done"></div>
     <div class="lbl" id="sh-catlbl">分類</div>
     <div class="chips" id="sh-cats"></div>
@@ -273,7 +278,7 @@
     <div class="ttl"><b id="f-title" style="font-weight:600"></b><span id="f-cancel">取消</span></div>
     <div class="chips" id="f-chips" style="margin-bottom:10px"></div>
     <div class="field" id="f-text-wrap"><input id="f-text" autocomplete="off" enterkeyhint="next"></div>
-    <div class="field focus"><small>金額</small><input id="f-amt" class="amt-in num" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done"></div>
+    <div class="field focus" id="f-amt-wrap"><small>金額</small><input id="f-amt" class="amt-in num" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done"></div>
     <button class="btn" id="f-save">好</button>
     <button class="btn danger" id="f-del" style="display:none">刪除</button>
   </div>
@@ -288,8 +293,8 @@
 </div>
 
 <script>
-const VER=/*VER*/'20261124014539';
-const API = "https://script.google.com/macros/s/AKfycbwHtmJ9G5ySWGqCqw52DluNFGaHKyvuKEqg1At8jhcn5VYTHLEwAHIi6HSkVeJCU9czbA/exec";
+const VER=/*VER*/'20261211003542';
+const API = "https://script.google.com/macros/s/AKfycbx2--c2gn_Oh7jECTgffFpFSEPMBdMI6SuEfKl43nqYPYix5O847HuZkZc8fipV_MI6GQ/exec";
 const CATS = ["飲食", "居家", "交通", "購物", "娛樂", "健康", "軟體", "其他"];
 const KW = {
   "飲食": ["早餐","午餐","晚餐","消夜","宵夜","飲料","咖啡","便當","餐廳","早午餐","下午茶","零食","水果","超市","小吃","火鍋","燒烤","飲品","甜點","麵","飯","牛奶","手搖","早午"],
@@ -423,7 +428,7 @@ function renderHome() {
   $("h-today").style.color = r.todayLeft < 0 ? "var(--red)" : "";
   $("h-days").textContent = D.daysLeft;
 
-  const quick = (D.quick || []).length ? D.quick : [];
+  const quick = commonList().map(item => ({ item, cat: guess(item) || catOfItem(item) }));
   $("h-quick").style.display = quick.length ? "" : "none";
   $("h-quick").innerHTML = `<span class="lab">快速記</span>` + quick.map(q => `<span data-quick="${esc(q.item)}" data-cat="${esc(q.cat)}">${esc(q.item)}</span>`).join("");
 
@@ -476,6 +481,7 @@ function renderReview() {
 }
 
 function renderSet() {
+  $("s-common").innerHTML = commonList().map((c, i) => `<span data-common-del="${i}">${esc(c)}　×</span>`).join("") + `<span id="s-common-add">＋ 新增</span>`;
   $("s-budget").textContent = money(D.budget);
   $("s-fixed").innerHTML = D.fixed.map((f, i) => `<div class="set tap" data-fixed="${i}"><span>${esc(f.item)}</span><span class="num">${money(f.amt)}</span></div>`).join("");
   const mon = D.monthly || [];
@@ -529,6 +535,7 @@ function drawSheet() {
   $("sh-amt").textContent = "$" + (sh.amt ? Number(sh.amt).toLocaleString("en-US") : "0");
   const g = guess(sh.item);
   $("sh-catlbl").textContent = !sh.item.trim() ? "分類" : sh.catTouched && g !== sh.cat ? "分類（用你選的，之後會記住）" : g ? "分類（自動猜的，猜錯點別的就好）" : "分類（猜不到，幫我選一個）";
+  $("sh-common").innerHTML = commonList().map(c => `<span class="${c === sh.item.trim() ? "on" : ""}" data-common="${esc(c)}">${esc(c)}</span>`).join("");
   const cat = sh.cat || "其他";
   $("sh-cats").innerHTML = CATS.map(c => `<span class="${c === cat ? "on" : ""}" data-shcat="${c}">${c}</span>`).join("");
   const near = [0, 1, 2].map(i => dayKey(addDays(new Date(), -i)));
@@ -547,6 +554,12 @@ function pressKey(k) {
 $("sh-keys").onclick = e => { const k = e.target.dataset.key; if (k && sh) pressKey(k); };
 $("sh-item").oninput = e => { sh.item = e.target.value; if (!sh.catTouched) sh.cat = guess(sh.item); drawSheet(); };
 $("sh-note").oninput = e => { sh.note = e.target.value; };
+$("sh-common").onclick = e => {
+  const t = e.target.closest("[data-common]"); if (!t || !sh) return;
+  sh.item = t.dataset.common; $("sh-item").value = sh.item;
+  if (!sh.catTouched) sh.cat = guess(sh.item) || catOfItem(sh.item);
+  drawSheet();
+};
 $("sh-cats").onclick = e => { const t = e.target.closest("[data-shcat]"); if (!t) return; sh.cat = t.dataset.shcat; sh.catTouched = true; drawSheet(); };
 $("sh-days").onclick = e => {
   const t = e.target.closest("[data-shday]"); if (!t) return;
@@ -626,19 +639,20 @@ function openForm(o) {
   $("f-text-wrap").style.display = o.text === undefined ? "none" : "";
   $("f-text").placeholder = o.textPh || ""; $("f-text").value = o.text || "";
   $("f-amt").value = o.amt ? String(o.amt) : "";
+  $("f-amt-wrap").style.display = o.noAmt ? "none" : "";
   $("f-save").textContent = o.ok || "好";
   drawFormChips();
   $("f-del").style.display = o.onDel ? "block" : "none";
   $("dim").classList.add("on"); $("form").classList.add("on");
-  setTimeout(() => (o.text !== undefined && !o.text && !o.amtFirst ? $("f-text") : $("f-amt")).focus(), 260);
+  setTimeout(() => (o.noAmt || (o.text !== undefined && !o.text && !o.amtFirst) ? $("f-text") : $("f-amt")).focus(), 260);
 }
 $("f-cancel").onclick = closeSheets;
-$("f-text").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("f-amt").focus(); } });
+$("f-text").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (fm && fm.noAmt) $("f-save").click(); else $("f-amt").focus(); } });
 $("f-amt").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("f-save").click(); } });
 $("f-save").onclick = () => {
   const amt = Number(String($("f-amt").value).replace(/[^\d.]/g, ""));
   const text = $("f-text").value.trim();
-  if (!amt) return $("f-amt").focus();
+  if (!amt && !fm.noAmt) return $("f-amt").focus();
   if (fm.text !== undefined && fm.needText && !text) return $("f-text").focus();
   const f = fm; closeSheets(); f.done(amt, text, f.chip);
 };
@@ -657,6 +671,22 @@ $("s-budget-row").onclick = () => openForm({ title: "這期可花預算", amt: D
   const before = D.budget; D.budget = amt; renderAll(); enqueue({ action: "setBudget", payload: { amt } });
   toast("預算改成 " + money(amt), () => { D.budget = before; renderAll(); enqueue({ action: "setBudget", payload: { amt: before } }); });
 } });
+/* 常用項目 */
+const commonList = () => (D && D.common) || ["早餐", "午餐", "晚餐", "宵夜", "飲料", "Uber"];
+function catOfItem(item) { const e = [...(D ? D.entries : [])].reverse().find(x => x.item === item); return e ? e.cat : null; }
+function saveCommon(list, msg, undoList) {
+  D.common = list; renderAll(); enqueue({ action: "setCommon", payload: { items: list } });
+  toast(msg, () => { D.common = undoList; renderAll(); enqueue({ action: "setCommon", payload: { items: undoList } }); });
+}
+$("s-common").addEventListener("click", e => {
+  if (e.target.closest("#s-common-add")) return openForm({ title: "新增常用項目", text: "", textPh: "例如：便利商店", needText: true, noAmt: true, ok: "加入", done: (_, item) => {
+    const before = commonList().slice(); if (before.includes(item)) return toast("「" + item + "」已經在常用項目裡了");
+    saveCommon(before.concat([item]), "已加入常用：" + item, before);
+  } });
+  const d = e.target.closest("[data-common-del]"); if (!d) return;
+  const before = commonList().slice(), item = before[Number(d.dataset.commonDel)];
+  saveCommon(before.filter(x => x !== item), "已從常用拿掉：" + item, before);
+});
 $("s-fixed-add").onclick = () => openForm({ title: "新增固定支出", text: "", textPh: "項目，例如：房租", needText: true, done: (amt, item) => {
   D.fixed.push({ item, amt }); renderAll(); enqueue({ action: "addFixed", payload: { item, amt } });
   toast("已新增固定支出 " + item + " " + money(amt), () => { const i = D.fixed.findIndex(f => f.item === item && f.amt === amt); if (i >= 0) D.fixed.splice(i, 1); renderAll(); enqueue({ action: "removeFixed", payload: { item, amt } }); });
@@ -768,6 +798,8 @@ async function checkVer() {
 /* ---------- 開始 ---------- */
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { flush(); refresh(); checkVer(); } });
 window.addEventListener("online", flush);
+// 輸入框拿到焦點時瀏覽器會把整個 App 往上捲，一律捲回來
+$("app").addEventListener("scroll", () => { if ($("app").scrollTop) $("app").scrollTop = 0; });
 if (!KEY) showLogin();
 else { if (D) renderAll(); flush(); refresh(); }
 checkVer();
