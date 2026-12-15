@@ -146,6 +146,24 @@
   .set > span:last-child { color: var(--sub); }
   .set.tap { cursor: pointer; }
   .set.tap > span:last-child::after { content: " ›"; }
+  .back { font-size: 13px; color: var(--sub); cursor: pointer; padding: 6px 0; display: inline-block; }
+  .cin { border: 0; background: var(--bg); border-radius: 9px; padding: 8px 10px; width: 128px; text-align: right; font: inherit; font-size: 16px; color: var(--ink); outline: none; font-variant-numeric: tabular-nums; }
+  .cin:focus { background: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); }
+  .cin.name { width: 100%; text-align: left; }
+  .crow { display: flex; align-items: center; gap: 10px; padding: 9px 0; font-size: 13px; }
+  .crow + .crow { border-top: 1px solid var(--line); }
+  .crow .lab { flex: 1; min-width: 0; }
+  .crow .lab small { display: block; font-size: 11px; color: var(--sub); }
+  .crow .x { color: var(--faint); font-size: 16px; padding: 4px 2px 4px 6px; cursor: pointer; }
+  .tick { width: 22px; height: 22px; border-radius: 7px; box-shadow: inset 0 0 0 1.5px var(--frame); display: grid; place-items: center; cursor: pointer; flex: none; color: #fff; font-size: 13px; }
+  .tick.on { background: var(--ink); box-shadow: none; }
+  .crow.off .lab, .crow.off .cin { opacity: .4; }
+  .result { text-align: center; padding: 18px 0 8px; }
+  .result .k { font-size: 12px; color: var(--sub); }
+  .result .v { font-size: 36px; font-weight: 600; letter-spacing: -.5px; margin-top: 2px; }
+  .result .v.neg { color: var(--red); }
+  .formula { font-size: 12px; color: var(--sub); line-height: 1.9; border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+  .formula div { display: flex; justify-content: space-between; }
 
   .login { position: absolute; inset: 0; background: var(--bg); z-index: 20; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 30px; gap: 14px; }
   .login.on { display: flex; }
@@ -213,9 +231,34 @@
     </div>
   </div>
 
+  <!-- 存錢試算（只是算算看，不會存起來） -->
+  <div class="page" id="p-calc">
+    <span class="back" data-go="set">‹ 設定</span>
+    <div class="head"><div><div class="s">每個月存款日來算一下，不會記錄</div><div class="t">每月存錢試算</div></div></div>
+    <div class="panel">
+      <div class="crow"><div class="lab">帳戶現在有多少<small>主要帳戶的餘額</small></div><input class="cin" id="c-bal" inputmode="numeric" placeholder="0"></div>
+    </div>
+    <div class="panel">
+      <div class="cap"><span>要先預留的固定支出</span><span>沒勾的不算</span></div>
+      <div id="c-fixed"></div>
+      <div class="crow" id="c-add" style="cursor:pointer;color:var(--sub)"><div class="lab">＋ 再加一項（例如：信用卡帳單）</div></div>
+    </div>
+    <div class="panel">
+      <div class="crow"><div class="lab">下個月要留的生活費<small>預設是每期預算</small></div><input class="cin" id="c-live" inputmode="numeric"></div>
+    </div>
+    <div class="panel">
+      <div class="result"><div class="k" id="c-k">這個月可以存</div><div class="v num" id="c-out">$0</div></div>
+      <div class="formula num" id="c-formula"></div>
+    </div>
+    <button class="btn ghost" id="c-reset" style="margin:0 0 12px">清空重算</button>
+  </div>
+
   <!-- 設定 -->
   <div class="page" id="p-set">
     <div class="head"><div><div class="t">設定</div></div></div>
+    <div class="panel list">
+      <div class="set tap" data-go="calc"><span>每月存錢試算</span><span>算這個月能存多少</span></div>
+    </div>
     <div class="panel list">
       <div class="set tap" id="s-budget-row"><span>這期可花預算</span><span class="num" id="s-budget"></span></div>
       <div class="set"><span>存款日</span><span>每月 15 號</span></div>
@@ -293,7 +336,7 @@
 </div>
 
 <script>
-const VER=/*VER*/'20261211003542';
+const VER=/*VER*/'20261215124907';
 const API = "https://script.google.com/macros/s/AKfycbx2--c2gn_Oh7jECTgffFpFSEPMBdMI6SuEfKl43nqYPYix5O847HuZkZc8fipV_MI6GQ/exec";
 const CATS = ["飲食", "居家", "交通", "購物", "娛樂", "健康", "軟體", "其他"];
 const KW = {
@@ -498,7 +541,8 @@ function renderAll() { if (!D) return; renderHome(); renderList(); renderReview(
 
 function go(page) {
   document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.id === "p-" + page));
-  document.querySelectorAll(".nav [data-go]").forEach(n => n.classList.toggle("on", n.dataset.go === page));
+  document.querySelectorAll(".nav [data-go]").forEach(n => n.classList.toggle("on", n.dataset.go === (page === "calc" ? "set" : page)));
+  if (page === "calc") openCalc();
   $("p-" + page).scrollTop = 0;
 }
 
@@ -788,6 +832,61 @@ $("login-go").onclick = async () => {
   catch (e) { $("login-msg").textContent = e.auth ? "密碼不對，再試一次" : e.message + "，等一下再試"; }
 };
 $("login-in").addEventListener("keydown", e => { if (e.key === "Enter") $("login-go").click(); });
+
+/* ---------- 每月存錢試算（只在畫面上算，不送到試算表） ---------- */
+let cs = null;
+const num = v => Number(String(v || "").replace(/[^\d.]/g, "")) || 0;
+function openCalc() {
+  if (!cs) cs = {
+    bal: "",
+    rows: (D ? D.fixed : []).map(f => ({ item: f.item, amt: f.amt, on: true, fixed: true })),
+    live: ((D && D.defaultBudget) || 35000).toLocaleString("en-US")
+  };
+  $("c-bal").value = cs.bal; $("c-live").value = cs.live;
+  drawCalcRows(); calcNow();
+}
+function drawCalcRows() {
+  $("c-fixed").innerHTML = cs.rows.map((r, i) => `<div class="crow${r.on ? "" : " off"}">
+    <span class="tick${r.on ? " on" : ""}" data-ctick="${i}">${r.on ? "✓" : ""}</span>
+    <div class="lab">${r.fixed ? esc(r.item) + "<small>固定支出</small>" : `<input class="cin name" data-cname="${i}" placeholder="項目" value="${esc(r.item)}">`}</div>
+    <input class="cin" data-camt="${i}" inputmode="numeric" placeholder="0" value="${r.amt ? Number(r.amt).toLocaleString("en-US") : ""}">
+    ${r.fixed ? "" : `<span class="x" data-cdel="${i}">×</span>`}
+  </div>`).join("");
+}
+function calcNow() {
+  const bal = num(cs.bal), live = num(cs.live);
+  const kept = cs.rows.filter(r => r.on && num(r.amt));
+  const fixedSum = kept.reduce((t, r) => t + num(r.amt), 0);
+  const out = bal - fixedSum - live;
+  $("c-out").textContent = money(out < 0 ? -out : out);
+  $("c-out").classList.toggle("neg", out < 0);
+  $("c-k").textContent = out < 0 ? "這個月還不夠，差" : "這個月可以存";
+  $("c-formula").innerHTML = `<div><span>帳戶餘額</span><span>${money(bal)}</span></div>`
+    + kept.map(r => `<div><span>− ${esc(r.item || "其他預留")}</span><span>${money(num(r.amt))}</span></div>`).join("")
+    + `<div><span>− 下個月生活費</span><span>${money(live)}</span></div>`
+    + `<div style="color:var(--ink);font-weight:600"><span>${out < 0 ? "不夠" : "可以存"}</span><span>${money(out)}</span></div>`;
+}
+// 打字時把數字加上千分位，游標維持在最後
+function fmtInput(el) { const n = num(el.value); el.value = el.value.trim() === "" ? "" : n.toLocaleString("en-US"); }
+$("p-calc").addEventListener("input", e => {
+  const t = e.target;
+  if (t.id === "c-bal") { fmtInput(t); cs.bal = t.value; }
+  else if (t.id === "c-live") { fmtInput(t); cs.live = t.value; }
+  else if (t.dataset.camt !== undefined) { fmtInput(t); cs.rows[Number(t.dataset.camt)].amt = num(t.value); }
+  else if (t.dataset.cname !== undefined) { cs.rows[Number(t.dataset.cname)].item = t.value; }
+  calcNow();
+});
+$("p-calc").addEventListener("click", e => {
+  const t = e.target;
+  const tk = t.closest("[data-ctick]"); if (tk) { const r = cs.rows[Number(tk.dataset.ctick)]; r.on = !r.on; drawCalcRows(); return calcNow(); }
+  const dl = t.closest("[data-cdel]"); if (dl) { cs.rows.splice(Number(dl.dataset.cdel), 1); drawCalcRows(); return calcNow(); }
+  if (t.closest("#c-add")) {
+    cs.rows.push({ item: "", amt: "", on: true, fixed: false }); drawCalcRows(); calcNow();
+    const ins = $("c-fixed").querySelectorAll("[data-cname]"); ins[ins.length - 1].focus(); return;
+  }
+  if (t.closest("#c-reset")) { cs = null; openCalc(); }
+});
+$("p-calc").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
 
 /* ---------- 新版自動更新 ---------- */
 async function checkVer() {
