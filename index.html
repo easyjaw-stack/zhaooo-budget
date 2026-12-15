@@ -241,7 +241,7 @@
     <div class="panel">
       <div class="cap"><span>要先預留的固定支出</span><span>沒勾的不算</span></div>
       <div id="c-fixed"></div>
-      <div class="crow" id="c-add" style="cursor:pointer;color:var(--sub)"><div class="lab">＋ 再加一項（例如：信用卡帳單）</div></div>
+      <div class="crow" id="c-add" style="cursor:pointer;color:var(--sub)"><div class="lab">＋ 再加一項</div></div>
     </div>
     <div class="panel">
       <div class="crow"><div class="lab">下個月要留的生活費<small>預設是每期預算</small></div><input class="cin" id="c-live" inputmode="numeric"></div>
@@ -336,7 +336,7 @@
 </div>
 
 <script>
-const VER=/*VER*/'20261215124907';
+const VER=/*VER*/'20261215125550';
 const API = "https://script.google.com/macros/s/AKfycbx2--c2gn_Oh7jECTgffFpFSEPMBdMI6SuEfKl43nqYPYix5O847HuZkZc8fipV_MI6GQ/exec";
 const CATS = ["飲食", "居家", "交通", "購物", "娛樂", "健康", "軟體", "其他"];
 const KW = {
@@ -839,7 +839,8 @@ const num = v => Number(String(v || "").replace(/[^\d.]/g, "")) || 0;
 function openCalc() {
   if (!cs) cs = {
     bal: "",
-    rows: (D ? D.fixed : []).map(f => ({ item: f.item, amt: f.amt, on: true, fixed: true })),
+    rows: (D ? D.fixed : []).map(f => ({ item: f.item, amt: f.amt, on: true, fixed: true }))
+      .concat([{ item: "信用卡未繳", amt: "", on: true, fixed: true, note: "刷了還沒繳的卡費" }]),
     live: ((D && D.defaultBudget) || 35000).toLocaleString("en-US")
   };
   $("c-bal").value = cs.bal; $("c-live").value = cs.live;
@@ -848,7 +849,7 @@ function openCalc() {
 function drawCalcRows() {
   $("c-fixed").innerHTML = cs.rows.map((r, i) => `<div class="crow${r.on ? "" : " off"}">
     <span class="tick${r.on ? " on" : ""}" data-ctick="${i}">${r.on ? "✓" : ""}</span>
-    <div class="lab">${r.fixed ? esc(r.item) + "<small>固定支出</small>" : `<input class="cin name" data-cname="${i}" placeholder="項目" value="${esc(r.item)}">`}</div>
+    <div class="lab">${r.fixed ? esc(r.item) + "<small>" + (r.note || "固定支出") + "</small>" : `<input class="cin name" data-cname="${i}" placeholder="項目" value="${esc(r.item)}">`}</div>
     <input class="cin" data-camt="${i}" inputmode="numeric" placeholder="0" value="${r.amt ? Number(r.amt).toLocaleString("en-US") : ""}">
     ${r.fixed ? "" : `<span class="x" data-cdel="${i}">×</span>`}
   </div>`).join("");
