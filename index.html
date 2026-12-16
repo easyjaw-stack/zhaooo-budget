@@ -195,7 +195,7 @@
       <div class="stats num">
         <div><b id="h-daily">—</b><span>平均每天可花</span></div>
         <div><b id="h-today">—</b><span>今天還能花</span></div>
-        <div><b id="h-days">—</b><span>天到存款日</span></div>
+        <div><b id="h-days">—</b><span>這期還剩幾天</span></div>
       </div>
     </div>
     <div class="chips" id="h-quick" style="margin:0 2px 12px"></div>
@@ -219,7 +219,7 @@
 
   <!-- 回顧 -->
   <div class="page" id="p-review">
-    <div class="head"><div><div class="s">每一期 15 號到 15 號</div><div class="t">回顧</div></div></div>
+    <div class="head"><div><div class="s">每一期 16 號到隔月 15 號</div><div class="t">回顧</div></div></div>
     <div class="panel">
       <div class="cap"><span>每期總花費</span><span>淡紅＝超過預算</span></div>
       <div class="bars num" id="r-bars"></div>
@@ -261,7 +261,7 @@
     </div>
     <div class="panel list">
       <div class="set tap" id="s-budget-row"><span>這期可花預算</span><span class="num" id="s-budget"></span></div>
-      <div class="set"><span>存款日</span><span>每月 15 號</span></div>
+      <div class="set"><span>存款日</span><span>每月 15 號（這期最後一天）</span></div>
     </div>
     <div class="panel list">
       <div class="cap">常用項目（記一筆時點一下就填好，點這裡的可以刪掉）</div>
@@ -277,10 +277,6 @@
       <div class="bars num" id="s-mon-bars" style="height:110px;margin:10px 0 6px"></div>
       <div id="s-mon-list"></div>
       <div class="set tap" id="s-mon-add"><span style="color:var(--sub)">＋ 記錄這個月存了多少</span><span></span></div>
-    </div>
-    <div class="panel">
-      <button class="btn ghost" style="margin:0" id="s-end">結束這一期，開始新的一期</button>
-      <div style="font-size:11px;color:var(--sub);text-align:center;margin-top:8px;line-height:1.6" id="s-end-note"></div>
     </div>
     <div style="font-size:11px;color:var(--faint);text-align:center;margin:6px 0 10px" id="s-ver"></div>
   </div>
@@ -336,7 +332,7 @@
 </div>
 
 <script>
-const VER=/*VER*/'20261215125550';
+const VER=/*VER*/'20261216125334';
 const API = "https://script.google.com/macros/s/AKfycbx2--c2gn_Oh7jECTgffFpFSEPMBdMI6SuEfKl43nqYPYix5O847HuZkZc8fipV_MI6GQ/exec";
 const CATS = ["飲食", "居家", "交通", "購物", "娛樂", "健康", "軟體", "其他"];
 const KW = {
@@ -533,7 +529,6 @@ function renderSet() {
   $("s-mon-bars").innerHTML = last6.map(m => `<div class="b${m.month === thisMon ? " cur" : ""}" data-mon="${m.month}">$${(m.amt / 1000).toFixed(m.amt % 1000 ? 1 : 0)}k<i style="height:${m.amt / mmax * 72}%"></i>${Number(m.month.split("-")[1])}月</div>`).join("");
   $("s-mon-list").innerHTML = mon.map(m =>
     `<div class="set tap" data-mon="${m.month}"><span>${monLabel(m.month)}${m.note ? `<small style="color:var(--sub);margin-left:6px">${esc(m.note)}</small>` : ""}</span><span class="num">${money(m.amt)}</span></div>`).join("");
-  $("s-end-note").innerHTML = "明細會收進「回顧」，預算設回 " + money(D.defaultBudget || 35000) + "。<br>按錯了下面會出現「復原」。";
   $("s-ver").textContent = "版本 " + (VER === "dev" ? "開發中" : VER.slice(4, 8).replace(/(\d\d)(\d\d)/, "$1/$2") + " " + VER.slice(8, 12).replace(/(\d\d)(\d\d)/, "$1:$2"));
 }
 
@@ -767,14 +762,6 @@ function delMonth(k) {
   toast("已刪除" + monLabel(k) + "的存款", () => { D.monthly = D.monthly.concat([m]).sort((a, b) => a.month < b.month ? 1 : -1); renderAll(); enqueue({ action: "setMonthly", payload: m }); });
 }
 $("s-mon-add").onclick = () => monthForm();
-$("s-end").onclick = () => {
-  if (!D.entries.some(e => !isFuture(e.date))) return toast("這期還沒有任何紀錄，不用結束");
-  const saved = JSON.parse(JSON.stringify(D));
-  // 預先記的自動扣款留到新的一期
-  D.entries = D.entries.filter(e => isFuture(e.date)); D.budget = D.defaultBudget || 35000; renderAll(); go("home");
-  enqueue({ action: "endPeriod" });
-  toast("新的一期開始了，預算 " + money(D.budget), () => { D = saved; renderAll(); enqueue({ action: "undoEnd" }); }, 12000);
-};
 
 /* ---------- 點擊 ---------- */
 $("app").addEventListener("click", e => {
@@ -816,7 +803,7 @@ function bunnyTalk() {
   if (r.todaySpent === 0) lines.push("今天還沒花錢，好厲害");
   if (r.todayLeft > 0 && r.todaySpent > 0) lines.push("今天還有 " + money(r.todayLeft) + " 可以用");
   if (r.todayLeft < 0) lines.push("今天花多了，明天少一點就好");
-  lines.push("再 " + D.daysLeft + " 天就到存款日", "有記帳的你很棒", "記得喝水", "剪片辛苦了");
+  lines.push(D.daysLeft > 1 ? "這期還剩 " + D.daysLeft + " 天" : "今天是存款日，記得存錢", "有記帳的你很棒", "記得喝水", "剪片辛苦了");
   let line; do { line = lines[Math.floor(Math.random() * lines.length)]; } while (line === lastLine && lines.length > 1);
   lastLine = line;
   $("bubble").textContent = line; $("bubble").classList.add("on");
