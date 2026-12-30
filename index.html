@@ -126,7 +126,7 @@
   .btn.danger { background: none; color: var(--red); font-weight: 500; margin-top: 2px; padding: 8px; }
   .row2 { display: flex; gap: 8px; } .row2 .btn { margin-top: 0; }
   .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
-  .keys span { background: var(--bg); border-radius: 9px; text-align: center; padding: 11px 0; font-size: 18px; cursor: pointer; user-select: none; -webkit-user-select: none; }
+  .keys span { background: var(--bg); border-radius: 9px; text-align: center; padding: 9px 0; font-size: 18px; cursor: pointer; user-select: none; -webkit-user-select: none; }
   .keys span:active { background: var(--line); }
 
   .toast { position: absolute; left: 12px; right: 12px; bottom: calc(var(--bot) + 92px); background: var(--ink); color: #fff; border-radius: 10px; padding: 12px 14px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; z-index: 7; transform: translateY(20px); opacity: 0; pointer-events: none; transition: all .2s var(--ease); }
@@ -158,6 +158,10 @@
   .tick { width: 22px; height: 22px; border-radius: 7px; box-shadow: inset 0 0 0 1.5px var(--frame); display: grid; place-items: center; cursor: pointer; flex: none; color: #fff; font-size: 13px; }
   .tick.on { background: var(--ink); box-shadow: none; }
   .crow.off .lab, .crow.off .cin { opacity: .4; }
+  .exrow { display: flex; align-items: center; gap: 10px; padding: 2px 2px 10px; font-size: 13px; cursor: pointer; }
+  .exrow small { color: var(--sub); font-size: 11px; }
+  .item.ex .num { color: var(--sub); }
+  .exlink { cursor: pointer; }
   .result { text-align: center; padding: 18px 0 8px; }
   .result .k { font-size: 12px; color: var(--sub); }
   .result .v { font-size: 36px; font-weight: 600; letter-spacing: -.5px; margin-top: 2px; }
@@ -191,13 +195,14 @@
     <div class="panel">
       <div class="big num" id="h-left">—</div>
       <div class="track"><i id="h-bar" style="width:0"></i></div>
-      <div class="kv"><span>已花 <b class="num" id="h-spent">—</b></span></div>
+      <div class="kv"><span>已花 <b class="num" id="h-spent">—</b></span><span class="num exlink" id="h-ex" data-ex-go="1"></span></div>
       <div class="stats num">
         <div><b id="h-daily">—</b><span>平均每天可花</span></div>
         <div><b id="h-today">—</b><span>今天還能花</span></div>
         <div><b id="h-days">—</b><span>這期還剩幾天</span></div>
       </div>
     </div>
+    <div class="panel list" id="h-due" style="display:none"></div>
     <div class="chips" id="h-quick" style="margin:0 2px 12px"></div>
     <div class="panel">
       <div class="cap"><span>支出分類</span><span>點一類看明細</span></div>
@@ -228,6 +233,10 @@
     <div class="panel">
       <div class="cap"><span id="r-title"></span><span>比上一個月</span></div>
       <div id="r-cats"></div>
+    </div>
+    <div class="panel list" id="r-ex" style="display:none">
+      <div class="cap">不算預算的花費（沒有算進上面的長條）</div>
+      <div id="r-ex-list"></div>
     </div>
   </div>
 
@@ -273,6 +282,11 @@
       <div class="set tap" id="s-fixed-add"><span style="color:var(--sub)">＋ 新增固定支出</span><span></span></div>
     </div>
     <div class="panel list">
+      <div class="cap">定期繳費（要繳前一個月會在總覽提醒預留）</div>
+      <div id="s-recur"></div>
+      <div class="set tap" id="s-recur-add"><span style="color:var(--sub)">＋ 新增定期繳費</span><span></span></div>
+    </div>
+    <div class="panel list">
       <div class="cap">每月存進儲蓄帳戶</div>
       <div class="bars num" id="s-mon-bars" style="height:110px;margin:10px 0 6px"></div>
       <div id="s-mon-list"></div>
@@ -301,6 +315,7 @@
     <div class="field" style="margin-bottom:8px"><input id="sh-item" placeholder="項目，例如：午餐" autocomplete="off" enterkeyhint="done"></div>
     <div class="chips scroll-chips" id="sh-common" style="margin:0 0 10px"></div>
     <div class="field"><input id="sh-note" placeholder="備註（可不填）" autocomplete="off" enterkeyhint="done"></div>
+    <div class="exrow" id="sh-ex"><span class="tick" id="sh-ex-tick"></span><span>不算在預算裡 <small>只留紀錄，不扣生活費</small></span></div>
     <div class="lbl" id="sh-catlbl">分類</div>
     <div class="chips" id="sh-cats"></div>
     <div class="lbl" style="margin-top:10px">日期</div>
@@ -332,7 +347,7 @@
 </div>
 
 <script>
-const VER=/*VER*/'20261216125334';
+const VER=/*VER*/'20261230211645';
 const API = "https://script.google.com/macros/s/AKfycbx2--c2gn_Oh7jECTgffFpFSEPMBdMI6SuEfKl43nqYPYix5O847HuZkZc8fipV_MI6GQ/exec";
 const CATS = ["飲食", "居家", "交通", "購物", "娛樂", "健康", "軟體", "其他"];
 const KW = {
@@ -434,8 +449,11 @@ let undoState = null;
 function undoRemap(a, b) { if (undoState && undoState.id === a) undoState.id = b; }
 
 /* ---------- 計算 ---------- */
+const inBudget = list => list.filter(e => !e.ex);
+const sumAmt = list => list.reduce((s, e) => s + e.amt, 0);
+const isExItem = item => ((D && D.excluded) || []).includes((item || "").trim());
 function calc() {
-  const es = D.entries;
+  const es = inBudget(D.entries);
   const spent = es.reduce((s, e) => s + e.amt, 0);
   const tk = todayKey();
   const todaySpent = es.filter(e => e.date === tk).reduce((s, e) => s + e.amt, 0);
@@ -448,8 +466,8 @@ function catTotals(list) { const t = {}; list.forEach(e => t[e.cat] = (t[e.cat] 
 /* ---------- 畫面 ---------- */
 const isFuture = k => parseKey(k) > parseKey(todayKey());
 function itemHTML(e, sub) {
-  const small = [e.cat, isFuture(e.date) ? "預先記" : "", sub].filter(Boolean).join(" · ");
-  return `<div class="item${e.id === flashId ? " flash" : ""}${e.id < 0 ? " pending" : ""}" data-id="${e.id}"><div class="n">${esc(e.item)}<small>${esc(small)}</small></div><div class="num">${money(e.amt)}</div></div>`;
+  const small = [e.cat, e.ex ? "不算預算" : "", isFuture(e.date) ? "預先記" : "", sub].filter(Boolean).join(" · ");
+  return `<div class="item${e.id === flashId ? " flash" : ""}${e.id < 0 ? " pending" : ""}${e.ex ? " ex" : ""}" data-id="${e.id}"><div class="n">${esc(e.item)}<small>${esc(small)}</small></div><div class="num">${money(e.amt)}</div></div>`;
 }
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -461,17 +479,23 @@ function renderHome() {
   $("h-left").classList.toggle("neg", r.left < 0);
   $("h-bar").style.width = Math.min(Math.max(r.spent / (D.budget || 1), 0), 1) * 100 + "%";
   $("h-spent").textContent = money(r.spent);
+  const exs = D.entries.filter(e => e.ex);
+  $("h-ex").textContent = exs.length ? "不算預算 " + money(sumAmt(exs)) + " ›" : "";
   $("h-daily").textContent = money(r.left / r.days);
   $("h-daily").style.color = r.left < 0 ? "var(--red)" : "";
   $("h-today").textContent = money(r.todayLeft);
   $("h-today").style.color = r.todayLeft < 0 ? "var(--red)" : "";
   $("h-days").textContent = D.daysLeft;
 
+  const due = recurList().filter(r => r.next && r.days <= REMIND_DAYS);
+  $("h-due").style.display = due.length ? "" : "none";
+  $("h-due").innerHTML = due.map(r => `<div class="set"><span>${esc(r.item)} ${r.days < 0 ? md(r.next) + " 該繳了，還沒記" : r.days === 0 ? "今天要繳" : md(r.next) + " 要繳，記得預留"}</span><span class="num" style="color:var(--ink);font-weight:600">${money(r.amt)}</span></div>`).join("");
+
   const quick = commonList().map(item => ({ item, cat: guess(item) || catOfItem(item) }));
   $("h-quick").style.display = quick.length ? "" : "none";
   $("h-quick").innerHTML = `<span class="lab">快速記</span>` + quick.map(q => `<span data-quick="${esc(q.item)}" data-cat="${esc(q.cat)}">${esc(q.item)}</span>`).join("");
 
-  const t = catTotals(D.entries); const max = Math.max(...Object.values(t), 1);
+  const t = catTotals(inBudget(D.entries)); const max = Math.max(...Object.values(t), 1);
   const cats = CATS.filter(c => t[c]).sort((a, b) => t[b] - t[a]);
   $("h-cats").innerHTML = cats.length ? cats.map(c =>
     `<div class="cat num" data-cat-go="${c}"><span class="n">${c}</span><span class="bar"><i style="width:${t[c] / max * 100}%"></i></span><span class="m">${money(t[c])}</span></div>`).join("")
@@ -483,24 +507,29 @@ function renderHome() {
 function sortKey(e) { return e.id < 0 ? 9e15 - e.id : e.id; }
 function shortDay(k) { const f = fmtDay(k); return f.startsWith("今天") ? "今天" : f.startsWith("昨天") ? "昨天" : f.startsWith("明天") ? "明天" : md(k); }
 
+const EX = "不算預算";
 function renderList() {
   $("l-sub").textContent = md(D.period.start) + " – " + md(D.period.end);
-  const list = D.entries.filter(e => filter === "全部" || e.cat === filter);
-  $("l-sum").textContent = "共 " + list.length + " 筆 · " + money(list.reduce((s, e) => s + e.amt, 0));
-  $("l-filter").innerHTML = ["全部", ...CATS].map(k => `<span class="${k === filter ? "on" : ""}" data-filter="${k}">${k}</span>`).join("");
+  const hasEx = D.entries.some(e => e.ex);
+  if (filter === EX && !hasEx) filter = "全部";
+  // 分類裡只列算預算的，跟總覽的分類金額一致；不算預算的在「全部」和自己那一格看
+  const list = D.entries.filter(e => filter === "全部" || (filter === EX ? e.ex : !e.ex && e.cat === filter));
+  const daySum = its => sumAmt(filter === EX ? its : inBudget(its));
+  $("l-sum").textContent = "共 " + list.length + " 筆 · " + money(daySum(list));
+  $("l-filter").innerHTML = ["全部", ...CATS, ...(hasEx ? [EX] : [])].map(k => `<span class="${k === filter ? "on" : ""}" data-filter="${k}">${k}</span>`).join("");
   const days = {}; list.forEach(e => (days[e.date] = days[e.date] || []).push(e));
   const keys = Object.keys(days).sort((a, b) => parseKey(b) - parseKey(a));
   $("l-body").innerHTML = keys.length ? keys.map(k => {
     const its = days[k].sort((a, b) => sortKey(b) - sortKey(a));
-    return `<div class="day num"><span>${fmtDay(k)}</span><span>${money(its.reduce((s, e) => s + e.amt, 0))}</span></div><div class="ledger">${its.map(e => itemHTML(e, e.note)).join("")}</div>`;
+    return `<div class="day num"><span>${fmtDay(k)}</span><span>${its.some(e => !e.ex) || filter === EX ? money(daySum(its)) : ""}</span></div><div class="ledger">${its.map(e => itemHTML(e, e.note)).join("")}</div>`;
   }).join("") : `<div class="empty">${filter === "全部" ? "這期還沒記帳" : "這期還沒有「" + filter + "」的花費"}</div>`;
 }
 
 function renderReview() {
-  const cur = { name: "本月", range: md(D.period.start) + " – " + md(D.period.end) + "（進行中）", total: calc().spent, cats: catTotals(D.entries), cur: true };
+  const cur = { name: "本月", range: md(D.period.start) + " – " + md(D.period.end) + "（進行中）", total: calc().spent, cats: catTotals(inBudget(D.entries)), ex: D.entries.filter(e => e.ex), cur: true };
   const hist = (D.history || []).filter(h => h.start !== D.period.start).map(h => {
     const m = Number(h.start.split("-")[1]);
-    return { name: m + "月", range: md(h.start) + " – " + md(h.end), total: h.total, cats: h.cats };
+    return { name: m + "月", range: md(h.start) + " – " + md(h.end), total: h.total, cats: h.cats, ex: h.ex || [] };
   });
   const all = [...hist.slice(-4), cur];
   if (reviewIdx < 0 || reviewIdx >= all.length) reviewIdx = all.length - 1;
@@ -517,12 +546,15 @@ function renderReview() {
     if (prev && !p.cur) { const d = p.cats[c] - (prev.cats[c] || 0); diff = d === 0 ? "—" : (d > 0 ? "+" : "−") + "$" + Math.abs(Math.round(d)).toLocaleString(); }
     return `<div class="cat num"><span class="n">${c}</span><span class="bar"><i style="width:${p.cats[c] / mx * 100}%"></i></span><span class="m">${money(p.cats[c])}</span><span class="diff">${diff}</span></div>`;
   }).join("") || `<div class="empty">這期還沒有花費</div>`;
+  $("r-ex").style.display = p.ex.length ? "" : "none";
+  $("r-ex-list").innerHTML = p.ex.map(e => `<div class="set"><span>${esc(e.item)}</span><span class="num">${md(e.date)}　${money(e.amt)}</span></div>`).join("");
 }
 
 function renderSet() {
   $("s-common").innerHTML = commonList().map((c, i) => `<span data-common-del="${i}">${esc(c)}　×</span>`).join("") + `<span id="s-common-add">＋ 新增</span>`;
   $("s-budget").textContent = money(D.budget);
   $("s-fixed").innerHTML = D.fixed.map((f, i) => `<div class="set tap" data-fixed="${i}"><span>${esc(f.item)}</span><span class="num">${money(f.amt)}</span></div>`).join("");
+  $("s-recur").innerHTML = recurList().map((r, i) => `<div class="set tap" data-recur="${i}"><span>${esc(r.item)}<small style="color:var(--sub);margin-left:6px">每 ${r.every} 個月</small></span><span class="num">${r.next ? "下次 " + r.next.replace(/-/g, "/") : "記一筆後開始算"}</span></div>`).join("");
   const mon = D.monthly || [];
   const last6 = mon.slice(0, 6).reverse(), mmax = Math.max(...last6.map(m => m.amt), 1), thisMon = monKey(new Date());
   $("s-mon-bars").style.display = last6.length ? "" : "none";
@@ -556,7 +588,8 @@ function flash(id) { flashId = id; setTimeout(() => { if (flashId === id) flashI
 let sh = null;
 function openSheet(opts) {
   if (!D) return;
-  sh = Object.assign({ amt: "", item: "", note: "", cat: null, catTouched: false, date: todayKey(), id: null, picking: false, calMonth: null }, opts);
+  sh = Object.assign({ amt: "", item: "", note: "", cat: null, catTouched: false, date: todayKey(), id: null, picking: false, calMonth: null, ex: null, exClicked: false }, opts);
+  if (sh.ex === null) sh.ex = isExItem(sh.item);
   $("sh-title").textContent = sh.id ? "改這筆" : "記一筆";
   $("sh-save").textContent = sh.id ? "改好了" : "記下來";
   $("sh-del").style.display = sh.id ? "block" : "none";
@@ -582,6 +615,7 @@ function drawSheet() {
   $("sh-days").innerHTML = ["今天", "昨天", "前天"].map((d, i) => `<span class="${near[i] === sh.date ? "on" : ""}" data-shday="${near[i]}">${d}</span>`).join("")
     + `<span class="${other || sh.picking ? "on" : ""}" data-shday="pick">${other ? fmtDay(sh.date) : "選日期"}</span>`;
   drawCal();
+  $("sh-ex-tick").classList.toggle("on", sh.ex); $("sh-ex-tick").textContent = sh.ex ? "✓" : "";
   $("sh-save").disabled = !Number(sh.amt);
 }
 $("sh-keys").innerHTML = ["1","2","3","4","5","6","7","8","9","00","0","⌫"].map(k => `<span data-key="${k}">${k}</span>`).join("");
@@ -591,12 +625,14 @@ function pressKey(k) {
   drawSheet();
 }
 $("sh-keys").onclick = e => { const k = e.target.dataset.key; if (k && sh) pressKey(k); };
-$("sh-item").oninput = e => { sh.item = e.target.value; if (!sh.catTouched) sh.cat = guess(sh.item); drawSheet(); };
+$("sh-item").oninput = e => { sh.item = e.target.value; if (!sh.catTouched) sh.cat = guess(sh.item); if (!sh.exClicked && !sh.id) sh.ex = isExItem(sh.item); drawSheet(); };
+$("sh-ex").onclick = () => { if (!sh) return; sh.ex = !sh.ex; sh.exClicked = true; drawSheet(); };
 $("sh-note").oninput = e => { sh.note = e.target.value; };
 $("sh-common").onclick = e => {
   const t = e.target.closest("[data-common]"); if (!t || !sh) return;
   sh.item = t.dataset.common; $("sh-item").value = sh.item;
   if (!sh.catTouched) sh.cat = guess(sh.item) || catOfItem(sh.item);
+  if (!sh.exClicked && !sh.id) sh.ex = isExItem(sh.item);
   drawSheet();
 };
 $("sh-cats").onclick = e => { const t = e.target.closest("[data-shcat]"); if (!t) return; sh.cat = t.dataset.shcat; sh.catTouched = true; drawSheet(); };
@@ -638,23 +674,26 @@ $("sh-save").onclick = () => {
   const learn = !!(sh.item.trim() && sh.catTouched && guess(item) !== cat);
   if (learn) D.learned[item] = cat;
   const msg = learn ? "，以後「" + item + "」都歸" + cat : "";
-  const fields = { date: sh.date, item, amt, note: sh.note.trim(), cat };
+  const ex = !!sh.ex, exLearn = !!(sh.item.trim() && sh.exClicked && isExItem(item) !== ex);
+  if (exLearn) D.excluded = (D.excluded || []).filter(x => x !== item).concat(ex ? [item] : []);
+  const exMsg = ex ? "，不算在預算裡" : "";
+  const fields = { date: sh.date, item, amt, note: sh.note.trim(), cat, ex };
   if (sh.id) {
     const e = D.entries.find(x => x.id === sh.id); if (!e) return closeSheets();
-    const before = { date: e.date, item: e.item, amt: e.amt, note: e.note, cat: e.cat };
+    const before = { date: e.date, item: e.item, amt: e.amt, note: e.note, cat: e.cat, ex: !!e.ex };
     Object.assign(e, fields); flash(e.id); closeSheets(); renderAll();
-    enqueue({ action: "update", payload: Object.assign({ id: e.id, learn }, fields) });
+    enqueue({ action: "update", payload: Object.assign({ id: e.id, learn, exLearn }, fields) });
     undoState = { id: e.id };
-    toast("已改成 " + item + " " + money(amt) + msg, () => {
+    toast("已改成 " + item + " " + money(amt) + exMsg + msg, () => {
       const cur = D.entries.find(x => x.id === undoState.id) || e; Object.assign(cur, before); renderAll();
       enqueue({ action: "update", payload: Object.assign({ id: cur.id }, before) });
     });
   } else {
     const e = Object.assign({ id: tmp-- }, fields);
     localAdd(e); flash(e.id); closeSheets(); renderAll();
-    enqueue({ action: "add", tmp: e.id, payload: Object.assign({ learn }, fields) });
+    enqueue({ action: "add", tmp: e.id, payload: Object.assign({ learn, exLearn }, fields) });
     undoState = { id: e.id };
-    toast("已記下 " + item + " " + money(amt) + msg, () => {
+    toast("已記下 " + item + " " + money(amt) + exMsg + msg, () => {
       const id = undoState.id; localRemove(id); localRemove(e.id); renderAll();
       enqueue({ action: "remove", payload: { id } });
     });
@@ -666,7 +705,7 @@ $("sh-del").onclick = () => {
   enqueue({ action: "remove", payload: { id: e.id } });
   toast("已刪除 " + e.item + " " + money(e.amt), () => {
     const back = Object.assign({}, e, { id: tmp-- }); localAdd(back); renderAll();
-    enqueue({ action: "add", tmp: back.id, payload: { date: e.date, item: e.item, amt: e.amt, note: e.note, cat: e.cat } });
+    enqueue({ action: "add", tmp: back.id, payload: { date: e.date, item: e.item, amt: e.amt, note: e.note, cat: e.cat, ex: !!e.ex } });
   });
 };
 
@@ -710,6 +749,40 @@ $("s-budget-row").onclick = () => openForm({ title: "這期可花預算", amt: D
   const before = D.budget; D.budget = amt; renderAll(); enqueue({ action: "setBudget", payload: { amt } });
   toast("預算改成 " + money(amt), () => { D.budget = before; renderAll(); enqueue({ action: "setBudget", payload: { amt: before } }); });
 } });
+/* 定期繳費：下次日期＝最近一次記帳的日期＋幾個月 */
+const REMIND_DAYS = 31;
+function recurList() {
+  return ((D && D.recur) || []).map(r => {
+    let last = r.last || "", amt = r.amt || 0;
+    for (const e of D.entries) if (e.item === r.item && (!last || parseKey(e.date) >= parseKey(last))) { last = e.date; amt = e.amt; }
+    if (!last) return { ...r, next: "", days: null, amt };
+    const [y, m, d] = last.split("-").map(Number), end = new Date(y, m - 1 + r.every + 1, 0);
+    const n = new Date(end.getFullYear(), end.getMonth(), Math.min(d, end.getDate()));
+    return { ...r, amt, next: dayKey(n), days: Math.round((n - parseKey(todayKey())) / 864e5) };
+  });
+}
+function recurForm(cur) {
+  openForm({
+    title: cur ? cur.item + "多久繳一次" : "新增定期繳費", noAmt: true, ok: cur ? "改好了" : "加入",
+    text: cur ? undefined : "", textPh: "項目，要跟記帳時打的一樣，例如：工會", needText: !cur,
+    chips: [1, 2, 3, 6, 12].map(n => ({ key: String(n), label: n === 12 ? "每年" : n + " 個月" })), chip: String(cur ? cur.every : 3),
+    onDel: cur ? () => {
+      D.recur = D.recur.filter(r => r.item !== cur.item); renderAll(); enqueue({ action: "removeRecur", payload: { item: cur.item } });
+      toast("已刪除定期繳費 " + cur.item, () => { D.recur = D.recur.concat([cur]); renderAll(); enqueue({ action: "setRecur", payload: { item: cur.item, every: cur.every } }); });
+    } : null,
+    done: (_, text, chip) => {
+      const item = cur ? cur.item : text, every = Number(chip), before = (D.recur || []).find(r => r.item === item);
+      const put = r => { D.recur = (D.recur || []).filter(x => x.item !== item).concat(r ? [r] : []); renderAll(); };
+      put({ ...(before || { item, last: "", amt: 0 }), every }); enqueue({ action: "setRecur", payload: { item, every } });
+      toast(item + "：每 " + every + " 個月提醒一次", () => {
+        put(before); enqueue(before ? { action: "setRecur", payload: { item, every: before.every } } : { action: "removeRecur", payload: { item } });
+      });
+    }
+  });
+}
+$("s-recur-add").onclick = () => recurForm();
+$("s-recur").onclick = e => { const t = e.target.closest("[data-recur]"); if (t) recurForm(recurList()[Number(t.dataset.recur)]); };
+
 /* 常用項目 */
 const commonList = () => (D && D.common) || ["早餐", "午餐", "晚餐", "宵夜", "飲料", "Uber"];
 function catOfItem(item) { const e = [...(D ? D.entries : [])].reverse().find(x => x.item === item); return e ? e.cat : null; }
@@ -769,11 +842,12 @@ $("app").addEventListener("click", e => {
   const g = t.closest("[data-go]"); if (g) { if (g.dataset.go === "list") { filter = "全部"; renderList(); } return go(g.dataset.go); }
   if (t.closest("#nav-add")) return openSheet({});
   const q = t.closest("[data-quick]"); if (q) return openSheet({ item: q.dataset.quick, cat: q.dataset.cat, catTouched: true });
+  if (t.closest("[data-ex-go]")) { if (!D || !D.entries.some(e => e.ex)) return; filter = EX; renderList(); return go("list"); }
   const cg = t.closest("[data-cat-go]"); if (cg) { filter = cg.dataset.catGo; renderList(); return go("list"); }
   const f = t.closest("[data-filter]"); if (f) { filter = f.dataset.filter; return renderList(); }
   const it = t.closest(".item[data-id]"); if (it) {
     const x = D.entries.find(v => v.id === Number(it.dataset.id)); if (!x) return;
-    return openSheet({ id: x.id, amt: String(x.amt), item: x.item, note: x.note, cat: x.cat, catTouched: true, date: x.date });
+    return openSheet({ id: x.id, amt: String(x.amt), item: x.item, note: x.note, cat: x.cat, catTouched: true, date: x.date, ex: !!x.ex });
   }
   const fx = t.closest("[data-fixed]"); if (fx) {
     const i = Number(fx.dataset.fixed); const fobj = D.fixed[i];
@@ -827,7 +901,8 @@ function openCalc() {
   if (!cs) cs = {
     bal: "",
     rows: (D ? D.fixed : []).map(f => ({ item: f.item, amt: f.amt, on: true, fixed: true }))
-      .concat([{ item: "信用卡未繳", amt: "", on: true, fixed: true, note: "刷了還沒繳的卡費" }]),
+      .concat([{ item: "信用卡未繳", amt: "", on: true, fixed: true, note: "刷了還沒繳的卡費" }])
+      .concat(D ? recurList().filter(r => r.next).map(r => ({ item: r.item, amt: r.amt, on: r.days <= REMIND_DAYS, fixed: true, note: r.days <= REMIND_DAYS ? md(r.next) + " 要繳" : r.next.replace(/-/g, "/") + " 才要繳，還沒算進去" })) : []),
     live: ((D && D.defaultBudget) || 35000).toLocaleString("en-US")
   };
   $("c-bal").value = cs.bal; $("c-live").value = cs.live;
